@@ -1,0 +1,6 @@
+timestamp,client_ip,resolver_ip,query,query_type,response,address
+2026-11-04T16:40:05Z,192.0.2.42,192.0.2.10,files.example,A,NOERROR,198.51.100.18
+2026-11-04T16:41:17Z,192.0.2.42,192.0.2.10,updates.example,A,NOERROR,198.51.100.22
+2026-11-04T16:44:14Z,192.0.2.53,192.0.2.10,missing.example,A,NXDOMAIN,
+2026-11-04T16:44:30Z,192.0.2.53,192.0.2.10,missing.example,A,NXDOMAIN,
+2026-11-04T16:45:08Z,192.0.2.42,192.0.2.10,files.example,A,NOERROR,198.51.100.18

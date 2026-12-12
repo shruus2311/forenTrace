@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   HardDrive,
   Search,
@@ -23,18 +23,48 @@ import { EVIDENCE_ITEMS } from '../data/mockForensicsData';
 import { EvidenceArtifact, ArtifactType } from '../types/forensics';
 import { useToast } from '../design-system/Toast';
 import { cyberAudio } from '../lib/audio';
-import { forensicApi } from '../api/client';
+import { forensicApi, type LiveEvidenceArtifact } from '../api/client';
+
+function mapEvidence(item: LiveEvidenceArtifact): EvidenceArtifact {
+  return {
+    id: item.id,
+    name: item.name,
+    caseId: item.case_id,
+    type: item.type,
+    fileSize: item.file_size_human,
+    ingestDate: item.ingest_date,
+    sourceHost: item.source_host,
+    custodian: item.custodian,
+    hashes: item.hashes,
+    integrityStatus: item.integrity_status,
+    lastVerifiedAt: item.last_verified_at,
+    signatureEd25519: item.signature_ed25519,
+    mitreTechniques: item.mitre_techniques,
+    derivedArtifactCount: item.derived_artifact_count,
+    anomalyScore: item.anomaly_score,
+    notes: item.notes ?? '',
+  };
+}
 
 export const EvidenceRepositoryView: React.FC = () => {
   const { showToast } = useToast();
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<string>('ALL');
-  const [selectedEvidence, setSelectedEvidence] = useState<EvidenceArtifact | null>(
-    EVIDENCE_ITEMS[0]
-  );
+  const [liveEvidence, setLiveEvidence] = useState<EvidenceArtifact[] | null>(null);
+  const [selectedId, setSelectedId] = useState(EVIDENCE_ITEMS[0]?.id);
+  const evidence = liveEvidence ?? EVIDENCE_ITEMS;
+  const selectedEvidence = evidence.find(item => item.id === selectedId) ?? evidence[0];
   const [copiedHashKey, setCopiedHashKey] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'HASHES' | 'METADATA' | 'DERIVED'>('HASHES');
   const [isVerifying, setIsVerifying] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void forensicApi.listEvidence().then(items => {
+      if (active && items) setLiveEvidence(items.map(mapEvidence));
+    });
+    return () => { active = false; };
+  }, []);
 
   const copyToClipboard = (text: string, label: string) => {
     navigator.clipboard.writeText(text);
@@ -60,7 +90,12 @@ export const EvidenceRepositoryView: React.FC = () => {
 
     try {
       const liveResult = await forensicApi.verifyEvidence(selectedEvidence.id);
-      setIsVerifying(false);
+      if (liveResult) {
+        const { artifact_id, verified_at, is_valid } = liveResult;
+        setLiveEvidence(items => items?.map(item => item.id === artifact_id
+          ? { ...item, lastVerifiedAt: verified_at, integrityStatus: is_valid ? 'VERIFIED' : 'FAILED_VERIFICATION' }
+          : item) ?? null);
+      }
       if (liveResult && liveResult.is_valid) {
         cyberAudio.playClick(1100, 0.07);
         showToast({
@@ -76,24 +111,18 @@ export const EvidenceRepositoryView: React.FC = () => {
           description: liveResult.discrepancy_details || 'Hash collision or byte drift detected!',
         });
       } else {
-        cyberAudio.playClick(1050, 0.05);
         showToast({
-          type: 'success',
-          title: 'Integrity Verified (Master Attestation)',
-          description: `SHA-256: ${selectedEvidence.hashes.sha256} matches origin master key.`,
+          type: 'error',
+          title: 'Verification unavailable',
+          description: 'Check that the backend is running and this artifact is in the live vault.',
         });
       }
-    } catch {
+    } finally {
       setIsVerifying(false);
-      showToast({
-        type: 'success',
-        title: 'Integrity Verified (Attested Key)',
-        description: `SHA-256: ${selectedEvidence.hashes.sha256} matches origin master key.`,
-      });
     }
   };
 
-  const filteredItems = EVIDENCE_ITEMS.filter((item) => {
+  const filteredItems = evidence.filter((item) => {
     const matchesSearch =
       item.name.toLowerCase().includes(search.toLowerCase()) ||
       item.id.toLowerCase().includes(search.toLowerCase()) ||
@@ -154,11 +183,11 @@ export const EvidenceRepositoryView: React.FC = () => {
         {/* Filter Pills */}
         <div className="flex items-center gap-1.5 overflow-x-auto w-full md:w-auto pb-1 md:pb-0">
           {[
-            { id: 'ALL', label: 'ALL (6)' },
+            { id: 'ALL', label: `ALL (${evidence.length})` },
             { id: 'MEMORY_DUMP', label: 'RAM' },
             { id: 'PACKET_CAPTURE', label: 'PCAP' },
             { id: 'DISK_IMAGE', label: 'DISK' },
-            { id: 'EVENT_LOGS', label: 'EVTX' },
+            { id: 'EVENT_LOGS', label: 'LOGS' },
             { id: 'MALWARE_BINARY', label: 'BIN' },
           ].map((type) => (
             <button
@@ -201,7 +230,7 @@ export const EvidenceRepositoryView: React.FC = () => {
                     <tr
                       key={item.id}
                       onClick={() => {
-                        setSelectedEvidence(item);
+                        setSelectedId(item.id);
                         cyberAudio.playClick(880, 0.04);
                       }}
                       className={`hover:bg-slate-50 dark:hover:bg-[#242B36] transition-colors cursor-pointer ${
@@ -236,7 +265,7 @@ export const EvidenceRepositoryView: React.FC = () => {
                         <button
                           onClick={(e) => {
                             e.stopPropagation();
-                            setSelectedEvidence(item);
+                            setSelectedId(item.id);
                             cyberAudio.playScan(740);
                           }}
                           className="px-2.5 py-1 rounded bg-[#EBF2F9] dark:bg-[#1A2838] hover:bg-[#DCE7F3] dark:hover:bg-[#23354B] text-[#416F9E] dark:text-[#648DBB] border border-[#416F9E]/30 dark:border-[#648DBB]/40 text-[10px] font-bold tracking-wider transition-colors cursor-pointer uppercase shadow-sm"

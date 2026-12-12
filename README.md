@@ -80,6 +80,41 @@ Interactive Swagger documentation is available at [http://127.0.0.1:8000/docs](h
 npm run build
 ```
 
+## Ethereum custody checkpoints
+
+With the local API and frontend running, open **Chain of Custody → Blockchain checkpoint**.
+Connect a browser Ethereum wallet funded with Sepolia test ETH and select Sepolia. Click
+**Anchor current checkpoint** and approve the zero-value transaction back to your own wallet.
+Save the transaction hash. After mining, paste the hash into the same panel and click
+**Verify transaction**. The panel checks the receipt and compares the transaction payload
+with the live custody checkpoint.
+
+The public transaction records your wallet address, the custody Merkle root and the record
+count. Evidence bytes and custody details stay off-chain. Verification covers the current
+checkpoint. A new custody record changes the checkpoint, and restarting the backend resets
+the in-memory ledger to its seeded records. Preserve an independent copy of any custody
+snapshot needed later. The transaction identifies the sending wallet, while the local
+application manages custody record signatures.
+
+## Demo data
+
+The dashboard uses project-authored fixtures in `src/data/mockForensicsData.ts`,
+including cases, evidence metadata, custody events, provenance nodes and telemetry.
+The local API seeds a memory-image stand-in, a packet-capture stand-in, and a
+binary byte-pattern sample from byte literals in `backend/app/services/evidence_vault.py`.
+It also loads two project-authored synthetic datasets from `backend/data/datasets/`.
+
+| Dataset | Evidence ID | Contents |
+| --- | --- | --- |
+| `workstation-auth.jsonl` | `EVD-9901` | Five workstation login and session events, including successful and denied logins |
+| `dns-activity.csv` | `EVD-9902` | Five DNS query outcomes, including successful lookups and NXDOMAIN responses |
+
+Both datasets use fictional hosts and documentation IP addresses. With the local API
+running, find them in **Evidence Vault → Logs**, or request
+`GET /api/v1/evidence?case_id=case-01`. Verification compares the vault copy
+with the SHA-256 of the bundled source. The datasets are designed for demonstrating
+evidence inventory and integrity verification.
+
 ---
 
 ## Security & Evidence Integrity Principles

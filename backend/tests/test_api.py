@@ -1,5 +1,9 @@
+import shutil
+
 from fastapi.testclient import TestClient
+from app.core.config import settings
 from app.main import app
+from app.services.evidence_vault import EvidenceVaultService
 
 client = TestClient(app)
 
@@ -64,3 +68,35 @@ def test_custody_api_list_append_and_merkle():
     m_data = merkle_res.json()
     assert len(m_data["root_hash"]) == 64
     assert m_data["block_count"] >= 4
+
+
+def test_bundled_datasets_are_listed_and_verify():
+    response = client.get("/api/v1/evidence", params={"case_id": "case-01"})
+    assert response.status_code == 200
+    artifacts = {item["id"]: item for item in response.json()}
+
+    for artifact_id, filename in (
+        ("EVD-9901", "workstation-auth.jsonl"),
+        ("EVD-9902", "dns-activity.csv"),
+    ):
+        artifact = artifacts[artifact_id]
+        assert artifact["name"] == filename
+        assert artifact["type"] == "EVENT_LOGS"
+        result = client.post(f"/api/v1/evidence/{artifact_id}/verify")
+        assert result.status_code == 200
+        assert result.json()["is_valid"] is True
+        assert result.json()["computed_sha256"] == artifact["hashes"]["sha256"]
+
+
+def test_vault_restart_preserves_expected_dataset_hash(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "EVIDENCE_VAULT_DIR", tmp_path)
+    vault = EvidenceVaultService()
+    artifact = vault.artifacts_db["EVD-9901"]
+    path = tmp_path / artifact.name
+    shutil.copyfile(tmp_path / "dns-activity.csv", path)
+
+    restarted = EvidenceVaultService()
+    altered = restarted.artifacts_db[artifact.id]
+    assert altered.integrity_status == "FAILED_VERIFICATION"
+    assert altered.hashes.sha256 == artifact.hashes.sha256
+    assert restarted.verify_artifact(artifact.id).is_valid is False

@@ -1,0 +1,5 @@
+{"timestamp":"2026-11-04T16:40:02Z","host":"workstation.example","event":"login","account":"case-demo","source_ip":"192.0.2.42","result":"success"}
+{"timestamp":"2026-11-04T16:42:13Z","host":"workstation.example","event":"screen_lock","account":"case-demo","result":"success"}
+{"timestamp":"2026-11-04T16:44:10Z","host":"workstation.example","event":"login","account":"case-demo","source_ip":"192.0.2.53","result":"denied"}
+{"timestamp":"2026-11-04T16:44:29Z","host":"workstation.example","event":"login","account":"case-demo","source_ip":"192.0.2.53","result":"denied"}
+{"timestamp":"2026-11-04T16:45:01Z","host":"workstation.example","event":"login","account":"case-demo","source_ip":"192.0.2.42","result":"success"}

@@ -1,4 +1,4 @@
-import os
+import hashlib
 import time
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -20,7 +20,8 @@ class EvidenceVaultService:
         self._initialize_vault_artifacts()
 
     def _initialize_vault_artifacts(self):
-        """Creates authentic sample forensic files on disk and signs their initial manifests."""
+        """Seeds demonstration files and signs manifests against the bundled source bytes."""
+        datasets_dir = settings.BASE_DIR / "data" / "datasets"
         samples = [
             (
                 "EVD-9801",
@@ -58,6 +59,30 @@ class EvidenceVaultService:
                 3,
                 "High-entropy obfuscated shellcode executing reflective PE injection. Contains embedded configuration payload with 3 C2 fallback IPs.",
             ),
+            (
+                "EVD-9901",
+                "workstation-auth.jsonl",
+                (datasets_dir / "workstation-auth.jsonl").read_bytes(),
+                "EVENT_LOGS",
+                "workstation.example",
+                "ForenTrace Demo Vault",
+                [],
+                0,
+                0,
+                "Synthetic workstation authentication and session events in JSON Lines format.",
+            ),
+            (
+                "EVD-9902",
+                "dns-activity.csv",
+                (datasets_dir / "dns-activity.csv").read_bytes(),
+                "EVENT_LOGS",
+                "resolver.example",
+                "ForenTrace Demo Vault",
+                [],
+                0,
+                0,
+                "Synthetic DNS request and response events in CSV format.",
+            ),
         ]
 
         for (
@@ -79,12 +104,13 @@ class EvidenceVaultService:
 
             # Compute real cryptographic fingerprint from the actual bytes written to disk
             fp = compute_file_fingerprint(file_path)
+            expected_sha256 = hashlib.sha256(content).hexdigest()
 
             # Generate digital Ed25519 manifest signature
             manifest = {
                 "artifact_id": art_id,
-                "sha256": fp.sha256,
-                "byte_count": fp.byte_count,
+                "sha256": expected_sha256,
+                "byte_count": len(content),
                 "custodian": custodian,
             }
             sig = sign_manifest(self.priv_key, manifest, self.hsm_key_id)
@@ -111,11 +137,11 @@ class EvidenceVaultService:
                 ingest_date="2026-11-04T16:45:12Z",
                 hashes=HashCollection(
                     md5=fp.md5,
-                    sha1="3a45c11029e88bf92910fae1201994e8bb21dc49",
-                    sha256=fp.sha256,
+                    sha1=hashlib.sha1(content).hexdigest(),
+                    sha256=expected_sha256,
                     sha512=fp.sha512,
                 ),
-                integrity_status="VERIFIED",
+                integrity_status="VERIFIED" if fp.sha256 == expected_sha256 else "FAILED_VERIFICATION",
                 last_verified_at=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                 signature_ed25519=f"ed25519:{sig.signature_hex[:24]}...{sig.signature_hex[-8:]}",
                 mitre_techniques=mitre,

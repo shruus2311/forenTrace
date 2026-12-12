@@ -12,6 +12,8 @@ dist-ssr/
 .vercel/
 
 # Python / Backend
+backend/data/vault/workstation-auth.jsonl
+backend/data/vault/dns-activity.csv
 __pycache__/
 *.py[cod]
 *$py.class

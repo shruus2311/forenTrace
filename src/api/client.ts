@@ -1,3 +1,6 @@
+import type { MerkleCheckpoint } from '../lib/custodyAnchor';
+import type { EvidenceArtifact } from '../types/forensics';
+
 // ForenTrace Live Enterprise API Client
 // Connects React Frontend Workstation to FastAPI Backend Engine
 
@@ -25,6 +28,41 @@ export interface LiveVerificationResponse {
   discrepancy_details: string | null;
 }
 
+export interface LiveCustodyRecord {
+  id: string;
+  record_number: string;
+  timestamp: string;
+  evidence_id: string;
+  evidence_name: string;
+  transferred_from: string;
+  transferred_to: string;
+  purpose: string;
+  location: string;
+  cryptographic_signature: string;
+  witness_key: string;
+  integrity_verified: boolean;
+  block_hash: string;
+}
+
+export interface LiveEvidenceArtifact {
+  id: string;
+  name: string;
+  case_id: string;
+  type: EvidenceArtifact['type'];
+  file_size_human: string;
+  ingest_date: string;
+  source_host: string;
+  custodian: string;
+  hashes: EvidenceArtifact['hashes'];
+  integrity_status: EvidenceArtifact['integrityStatus'];
+  last_verified_at: string;
+  signature_ed25519: string;
+  mitre_techniques: string[];
+  derived_artifact_count: number;
+  anomaly_score: number;
+  notes: string | null;
+}
+
 export const forensicApi = {
   async getHealth(): Promise<BackendHealthResponse | null> {
     try {
@@ -36,7 +74,7 @@ export const forensicApi = {
     }
   },
 
-  async listEvidence(): Promise<any[] | null> {
+  async listEvidence(): Promise<LiveEvidenceArtifact[] | null> {
     try {
       const res = await fetch(`${API_BASE}/api/v1/evidence`, { signal: AbortSignal.timeout(3000) });
       if (!res.ok) return null;
@@ -59,7 +97,7 @@ export const forensicApi = {
     }
   },
 
-  async listCustodyRecords(): Promise<any[] | null> {
+  async listCustodyRecords(): Promise<LiveCustodyRecord[] | null> {
     try {
       const res = await fetch(`${API_BASE}/api/v1/custody`, { signal: AbortSignal.timeout(3000) });
       if (!res.ok) return null;
@@ -77,7 +115,7 @@ export const forensicApi = {
     purpose: string;
     location: string;
     witness_key: string;
-  }): Promise<any | null> {
+  }): Promise<LiveCustodyRecord | null> {
     try {
       const res = await fetch(`${API_BASE}/api/v1/custody`, {
         method: 'POST',
@@ -92,7 +130,7 @@ export const forensicApi = {
     }
   },
 
-  async getMerkleCheckpoint(): Promise<any | null> {
+  async getMerkleCheckpoint(): Promise<MerkleCheckpoint | null> {
     try {
       const res = await fetch(`${API_BASE}/api/v1/custody/merkle-checkpoint`, {
         signal: AbortSignal.timeout(3000),

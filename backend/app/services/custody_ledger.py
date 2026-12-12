@@ -1,9 +1,28 @@
 import time
 import hashlib
-from typing import List, Dict, Optional
-from app.crypto.merkle import MerkleTree, hash_leaf
+import json
+from threading import Lock
+from typing import List
+from app.crypto.merkle import MerkleTree
 from app.crypto.ed25519_signer import generate_ed25519_keypair, sign_manifest, export_public_key_hex
 from app.schemas.custody import CustodyRecordCreate, CustodyRecordRead, MerkleCheckpointRead
+
+
+def hash_custody_block(index, timestamp, previous_hash, evidence_id, evidence_name,
+                       transferred_from, transferred_to, purpose, location):
+    payload = {
+        "index": index,
+        "timestamp": timestamp,
+        "previous_block_hash": previous_hash,
+        "evidence_id": evidence_id,
+        "evidence_name": evidence_name,
+        "transferred_from": transferred_from,
+        "transferred_to": transferred_to,
+        "purpose": purpose,
+        "location": location,
+    }
+    canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 class CustodyLedgerService:
     """
@@ -14,7 +33,7 @@ class CustodyLedgerService:
         self.priv_key, self.pub_key = generate_ed25519_keypair()
         self.witness_id = f"FIPS140_3_HW_TOKEN_{export_public_key_hex(self.pub_key)[:8]}"
         self.chain: List[CustodyRecordRead] = []
-        self.merkle_tree = MerkleTree()
+        self._lock = Lock()
         self._initialize_genesis_chain()
 
     def _initialize_genesis_chain(self):
@@ -48,8 +67,9 @@ class CustodyLedgerService:
         prev_hash = "0" * 64
         for idx, (ev_id, ev_name, src, dst, purpose, loc) in enumerate(records, start=1):
             timestamp = f"2026-11-04T16:5{idx}:00Z"
-            block_content = f"{idx}:{timestamp}:{ev_id}:{src}:{dst}:{prev_hash}".encode("utf-8")
-            block_hash = hashlib.sha256(block_content).hexdigest()
+            block_hash = hash_custody_block(
+                idx, timestamp, prev_hash, ev_id, ev_name, src, dst, purpose, loc,
+            )
 
             # Sign manifest
             manifest = {
@@ -77,20 +97,26 @@ class CustodyLedgerService:
                 block_hash=block_hash,
             )
             self.chain.append(rec)
-            self.merkle_tree.add_leaf(block_hash)
             prev_hash = block_hash
 
     def list_records(self) -> List[CustodyRecordRead]:
-        return list(reversed(self.chain))
+        with self._lock:
+            return list(reversed(self.chain))
 
     def append_record(self, data: CustodyRecordCreate) -> CustodyRecordRead:
         """Appends a new custody block, cryptographically linked to the previous block hash."""
+        with self._lock:
+            return self._append_record(data)
+
+    def _append_record(self, data: CustodyRecordCreate) -> CustodyRecordRead:
         prev_hash = self.chain[-1].block_hash if self.chain else "0" * 64
         next_idx = len(self.chain) + 1
         timestamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
-        block_content = f"{next_idx}:{timestamp}:{data.evidence_id}:{data.transferred_from}:{data.transferred_to}:{prev_hash}".encode("utf-8")
-        block_hash = hashlib.sha256(block_content).hexdigest()
+        block_hash = hash_custody_block(
+            next_idx, timestamp, prev_hash, data.evidence_id, data.evidence_name,
+            data.transferred_from, data.transferred_to, data.purpose, data.location,
+        )
 
         manifest = {
             "record_number": f"CC-2026-0884-{next_idx:02d}",
@@ -118,14 +144,15 @@ class CustodyLedgerService:
         )
 
         self.chain.append(rec)
-        self.merkle_tree.add_leaf(block_hash)
         return rec
 
     def get_merkle_checkpoint(self) -> MerkleCheckpointRead:
+        with self._lock:
+            hashes = [record.block_hash for record in self.chain]
         return MerkleCheckpointRead(
             checkpoint_id=f"CHK-{int(time.time())}",
-            root_hash=self.merkle_tree.root or ("0" * 64),
-            block_count=len(self.chain),
+            root_hash=MerkleTree(hashes).root or ("0" * 64),
+            block_count=len(hashes),
             timestamp=time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             proofs_available=True,
         )

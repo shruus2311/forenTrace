@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ShieldCheck,
   Key,
@@ -16,20 +16,53 @@ import { CUSTODY_RECORDS } from '../data/mockForensicsData';
 import { CustodyRecord } from '../types/forensics';
 import { cyberAudio } from '../lib/audio';
 import { useToast } from '../design-system/Toast';
-import { forensicApi } from '../api/client';
+import { forensicApi, type LiveCustodyRecord } from '../api/client';
+import { CustodyBlockchain } from '../components/CustodyBlockchain';
+
+function mapCustodyRecord(liveBlock: LiveCustodyRecord): CustodyRecord {
+  return {
+    id: liveBlock.id,
+    recordNumber: liveBlock.record_number,
+    timestamp: liveBlock.timestamp,
+    evidenceId: liveBlock.evidence_id,
+    evidenceName: liveBlock.evidence_name,
+    transferredFrom: liveBlock.transferred_from,
+    transferredTo: liveBlock.transferred_to,
+    purpose: liveBlock.purpose,
+    location: liveBlock.location,
+    cryptographicSignature: liveBlock.cryptographic_signature,
+    witnessKey: liveBlock.witness_key,
+    integrityVerified: liveBlock.integrity_verified,
+  };
+}
 
 export const ChainOfCustodyView: React.FC = () => {
   const { showToast } = useToast();
   const [records, setRecords] = useState<CustodyRecord[]>(CUSTODY_RECORDS);
+  const [isDemo, setIsDemo] = useState(true);
+  const [isLoading, setIsLoading] = useState(true);
   const [isSigning, setIsSigning] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void forensicApi.listCustodyRecords().then(liveRecords => {
+      if (!active) return;
+      if (liveRecords) {
+        setRecords(liveRecords.map(mapCustodyRecord));
+        setIsDemo(false);
+      }
+      setIsLoading(false);
+    });
+    return () => { active = false; };
+  }, []);
 
   const handleSignNewRecord = async () => {
     setIsSigning(true);
     cyberAudio.playScan(740);
     showToast({
       type: 'info',
-      title: 'Requesting FIPS 140-3 Hardware Token Signature',
-      description: 'Signing attestation block with Investigator Key #9082...',
+      title: 'Requesting custody signature',
+      description: 'Signing the sample transfer with the local backend key.',
     });
 
     try {
@@ -43,54 +76,26 @@ export const ChainOfCustodyView: React.FC = () => {
         witness_key: 'KEY:FIPS140-3:HW_TOKEN_9082',
       });
 
-      setIsSigning(false);
       if (liveBlock) {
         cyberAudio.playClick(1200, 0.08);
-        const mappedRecord: CustodyRecord = {
-          id: liveBlock.id,
-          recordNumber: liveBlock.record_number,
-          timestamp: liveBlock.timestamp,
-          evidenceId: liveBlock.evidence_id,
-          evidenceName: liveBlock.evidence_name,
-          transferredFrom: liveBlock.transferred_from,
-          transferredTo: liveBlock.transferred_to,
-          purpose: liveBlock.purpose,
-          location: liveBlock.location,
-          cryptographicSignature: liveBlock.cryptographic_signature,
-          witnessKey: liveBlock.witness_key,
-          integrityVerified: liveBlock.integrity_verified,
-        };
-        setRecords([mappedRecord, ...records]);
+        const liveRecords = await forensicApi.listCustodyRecords();
+        if (liveRecords) {
+          setRecords(liveRecords.map(mapCustodyRecord));
+          setIsDemo(false);
+        }
         showToast({
           type: 'success',
-          title: 'Custody Block Sealed (Live HSM Engine)',
+          title: 'Custody record signed by the backend',
           description: `Attestation ${liveBlock.record_number} verified with block hash ${liveBlock.block_hash.substring(0, 16)}...`,
         });
       } else {
-        // Fallback attestation
-        const newRecord: CustodyRecord = {
-          id: `CUST-00${records.length + 1}`,
-          recordNumber: `CC-2026-0884-0${records.length + 1}`,
-          timestamp: new Date().toISOString(),
-          evidenceId: 'EVD-9801',
-          evidenceName: 'DC01_PHYSICAL_RAM_IMAGE.raw',
-          transferredFrom: 'ForenTrace Detonation Pod',
-          transferredTo: 'Long-term Encrypted Legal Evidence Locker 14A',
-          purpose: 'Periodic evidentiary re-certification and digital witness seal',
-          location: 'Federal Evidentiary Vault, Pod 02',
-          cryptographicSignature: `SIG:ed25519:0x89a1f2...7710bc`,
-          witnessKey: 'KEY:FIPS140-3:HW_TOKEN_9082',
-          integrityVerified: true,
-        };
-        setRecords([newRecord, ...records]);
-        cyberAudio.playClick(1200, 0.08);
         showToast({
-          type: 'success',
-          title: 'Custody Block Sealed',
-          description: `Attestation ${newRecord.recordNumber} successfully verified.`,
+          type: 'error',
+          title: 'Custody record could not be confirmed',
+          description: 'Check the live backend before retrying.',
         });
       }
-    } catch {
+    } finally {
       setIsSigning(false);
     }
   };
@@ -114,7 +119,7 @@ export const ChainOfCustodyView: React.FC = () => {
             variant="primary"
             size="sm"
             onClick={handleSignNewRecord}
-            disabled={isSigning}
+            disabled={isSigning || isLoading}
             icon={<Key className="w-3.5 h-3.5" />}
           >
             {isSigning ? 'Signing Block...' : 'Affix Custodial Signature'}
@@ -137,6 +142,11 @@ export const ChainOfCustodyView: React.FC = () => {
           </Button>
         </div>
       </div>
+
+      <CustodyBlockchain />
+      <p className="text-sm text-slate-500 dark:text-slate-400">
+        {isLoading ? 'Loading custody records…' : isDemo ? 'Showing sample custody records.' : 'Showing live backend custody records.'}
+      </p>
 
       {/* Compliance Certification Banner */}
       <div className="p-5 rounded-2xl bg-white dark:bg-[#142820]/50 border border-[#337D5C]/30 dark:border-[#4D9B78]/30 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
