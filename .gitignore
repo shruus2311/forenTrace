@@ -44,3 +44,7 @@ Thumbs.db
 backend/data/custody.sqlite3*
 backend/data/auth.sqlite3*
 backend/data/live/
+.wrangler/
+.dev.vars
+.dev.vars.*
+firebase-admin-key.json

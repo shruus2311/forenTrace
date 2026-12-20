@@ -114,6 +114,58 @@ The application uses one server instance and SQLite, and should be deployed as a
 single-team workspace. A multi-tenant or regulated deployment needs a separate
 authorization design, protected key management and an independent security review.
 
+## Firebase + Cloudflare free-tier deployment
+
+This deployment uses a Cloudflare Worker for the frontend and investigation API.
+Firebase Authentication verifies email/password accounts and Firestore stores
+evidence metadata, original bytes, sessions, audit events and signed custody
+records. All browser-to-database access is denied by the Firestore rules.
+The Worker uses a dedicated Google service account with the Cloud Datastore User
+role, and authenticates each request with a revocable HttpOnly session.
+
+The free workspace supports up to 100 evidence files (128 KiB each), 100 custody
+transfers and a bounded audit view. Its static analysis includes hashes,
+entropy, hex previews, strings, JSONL/CSV summaries and classic PCAP summaries.
+Cloudflare and Firebase free quotas apply. For larger investigations use the
+separate container deployment.
+
+### Configure the cloud project
+
+1. Create a dedicated Firebase project, enable Authentication with the Email/Password
+   provider, and create a Firestore Standard database with production access rules.
+2. Deploy the checked-in Firestore rules and index configuration with the Firebase
+   CLI using your project ID: `npx firebase-tools deploy --only firestore --project PROJECT_ID`.
+3. In Firebase Authentication, create your investigator email account. In Firestore,
+   create `investigators/<AUTH_UID>` with boolean `active: true` and string
+   `role: "admin"` or `"investigator"`. Unlisted users cannot enter the workspace.
+4. Create a dedicated Google Cloud service account with the Cloud Datastore User
+   role on this project. Keep its JSON credentials outside source control.
+5. Obtain your project's Firebase Web API key and project ID.
+
+### Deploy the Worker
+
+Install dependencies with `npm ci`. Use the official Wrangler CLI to authenticate
+with your Cloudflare account and deploy with `npm run deploy:cloudflare`.
+The build switches to the authenticated cloud workspace automatically.
+
+Configure the following Worker secrets through Wrangler or the Cloudflare dashboard:
+
+- `FIREBASE_PROJECT_ID`: project ID.
+- `FIREBASE_API_KEY`: Web API key.
+- `FIREBASE_SERVICE_ACCOUNT`: full service-account JSON.
+- `CUSTODY_SIGNER`: JSON containing the Ed25519 PKCS#8 private key (base64)
+  and the corresponding raw public key (hex), named `privateKey` and `publicKey`.
+
+Generate the custody key once with the included `cloudflare/generate-signer.mjs`
+script and transfer its output directly to the Worker secret, without printing
+or committing it. Retain a secure backup for historical signature verification.
+
+Run `npm run test:cloudflare` for the cloud data workflow tests and
+`npm run build:cloudflare` for the frontend build. Use the Worker-provided HTTPS
+URL to sign in using the provisioned investigator email. The `/health` endpoint
+reports configuration status. Perform a signed-in upload, verification, analysis,
+custody transfer and checkpoint test to verify the actual database connection.
+
 ## Ethereum custody checkpoints
 
 Open **Chain of Custody → Blockchain checkpoint**. The panel displays the ledger's

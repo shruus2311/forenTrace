@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:cloudflare": "tsc && vite build --mode cloudflare",
+    "test:cloudflare": "node --test cloudflare/worker.test.js",
+    "deploy:cloudflare": "wrangler deploy"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
@@ -37,6 +40,7 @@
     "postcss": "^8.5.32",
     "tailwindcss": "^3.4.19",
     "typescript": "^7.0.2",
-    "vite": "^8.3.6"
+    "vite": "^8.3.6",
+    "wrangler": "^4.176.0"
   }
 }

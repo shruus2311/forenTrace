@@ -10,6 +10,7 @@ type User = { username: string; role: string };
 type Evidence = { id: string; name: string; case_id: string; size: number; sha256: string; sha512: string; uploaded_by: string; created_at: string };
 type Audit = { id: number; timestamp: string; actor: string; action: string; evidence_id: string; detail: string };
 type Analysis = { evidence_id: string; sha256: string; verified: boolean; size: number; analyzed_at: string; file_type: string; entropy: number; hex_preview: string; printable_strings: string[]; packet_summary: Record<string, unknown> | null; log_summary?: Record<string, unknown> };
+const cloud = import.meta.env.MODE === 'cloudflare';
 const inputStyle = 'w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent p-2.5 text-sm';
 const jsonPost = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
@@ -59,7 +60,7 @@ export function LiveWorkstation() {
         <Card>
           <form className="space-y-4" onSubmit={login}>
             <div><h1 className="text-xl font-semibold">Investigator sign in</h1><p className="text-sm text-slate-500 dark:text-slate-400 mt-1">Use your provisioned ForenTrace account.</p></div>
-            <label className="block text-sm">Username<input className={inputStyle} required autoComplete="username" value={username} onChange={e => setUsername(e.target.value)} /></label>
+            <label className="block text-sm">{cloud ? 'Investigator email' : 'Username'}<input className={inputStyle} required type={cloud ? 'email' : 'text'} autoComplete="username" value={username} onChange={e => setUsername(e.target.value)} /></label>
             <label className="block text-sm">Password<input className={inputStyle} required type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /></label>
             {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
             <Button type="submit" variant="primary" className="w-full" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
@@ -167,7 +168,7 @@ function Investigation({ user, onLogout, sessionError }: { user: User; onLogout:
               <form className="space-y-3" onSubmit={upload}>
                 <label className="block text-sm">Case identifier<input required maxLength={100} className={inputStyle} value={caseId} onChange={e => setCaseId(e.target.value)} /></label>
                 <label className="block text-sm">Evidence file<input required type="file" className={inputStyle} onChange={e => setFile(e.target.files?.[0] || null)} ref={fileInput} /></label>
-                <p className="text-xs text-slate-500">Upload an acquired file (up to 25 MiB by default). The server stores the original bytes and computes SHA-256 and SHA-512.</p>
+                <p className="text-xs text-slate-500">{cloud ? 'Free-tier upload limit: 128 KiB per file. The server stores the original bytes and computes SHA-256 and SHA-512.' : 'Upload an acquired file (up to 25 MiB by default). The server stores the original bytes and computes SHA-256 and SHA-512.'}</p>
                 <Button variant="primary" type="submit" disabled={busy || !file}>Ingest and hash</Button>
               </form>
             </Card>
