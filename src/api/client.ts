@@ -4,7 +4,7 @@ import type { EvidenceArtifact } from '../types/forensics';
 // ForenTrace Live Enterprise API Client
 // Connects React Frontend Workstation to FastAPI Backend Engine
 
-const API_BASE = import.meta.env.VITE_FORENSIC_API_URL || 'http://127.0.0.1:8000';
+export const API_BASE = import.meta.env.VITE_FORENSIC_API_URL || '';
 
 export interface BackendHealthResponse {
   status: string;
@@ -63,10 +63,26 @@ export interface LiveEvidenceArtifact {
   notes: string | null;
 }
 
+export function authenticatedFetch(path: string, options: RequestInit = {}) {
+  const headers = new Headers(options.headers);
+  headers.set('X-ForenTrace', '1');
+  return fetch(path, { ...options, credentials: 'include', headers });
+}
+
+export async function requestJson<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const result = await authenticatedFetch(`${API_BASE}/api/v1${path}`, options);
+  if (!result.ok) {
+    if (result.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event('forentrace-session-expired'));
+    const body = await result.json().catch(() => null);
+    throw new Error(typeof body?.detail === 'string' ? body.detail : `Request failed (${result.status})`);
+  }
+  return result.json();
+}
+
 export const forensicApi = {
   async getHealth(): Promise<BackendHealthResponse | null> {
     try {
-      const res = await fetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(2000) });
+      const res = await authenticatedFetch(`${API_BASE}/health`, { signal: AbortSignal.timeout(2000) });
       if (!res.ok) return null;
       return await res.json();
     } catch {
@@ -76,7 +92,7 @@ export const forensicApi = {
 
   async listEvidence(): Promise<LiveEvidenceArtifact[] | null> {
     try {
-      const res = await fetch(`${API_BASE}/api/v1/evidence`, { signal: AbortSignal.timeout(3000) });
+      const res = await authenticatedFetch(`${API_BASE}/api/v1/evidence`, { signal: AbortSignal.timeout(3000) });
       if (!res.ok) return null;
       return await res.json();
     } catch {
@@ -86,7 +102,7 @@ export const forensicApi = {
 
   async verifyEvidence(artifactId: string): Promise<LiveVerificationResponse | null> {
     try {
-      const res = await fetch(`${API_BASE}/api/v1/evidence/${artifactId}/verify`, {
+      const res = await authenticatedFetch(`${API_BASE}/api/v1/evidence/${artifactId}/verify`, {
         method: 'POST',
         signal: AbortSignal.timeout(10000),
       });
@@ -99,7 +115,7 @@ export const forensicApi = {
 
   async listCustodyRecords(): Promise<LiveCustodyRecord[] | null> {
     try {
-      const res = await fetch(`${API_BASE}/api/v1/custody`, { signal: AbortSignal.timeout(3000) });
+      const res = await authenticatedFetch(`${API_BASE}/api/v1/custody`, { signal: AbortSignal.timeout(3000) });
       if (!res.ok) return null;
       return await res.json();
     } catch {
@@ -117,7 +133,7 @@ export const forensicApi = {
     witness_key: string;
   }): Promise<LiveCustodyRecord | null> {
     try {
-      const res = await fetch(`${API_BASE}/api/v1/custody`, {
+      const res = await authenticatedFetch(`${API_BASE}/api/v1/custody`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(recordData),
@@ -132,7 +148,7 @@ export const forensicApi = {
 
   async getMerkleCheckpoint(blockCount?: number): Promise<MerkleCheckpoint | null> {
     try {
-      const res = await fetch(`${API_BASE}/api/v1/custody/merkle-checkpoint${blockCount === undefined ? '' : `?block_count=${blockCount}`}`, {
+      const res = await authenticatedFetch(`${API_BASE}/api/v1/custody/merkle-checkpoint${blockCount === undefined ? '' : `?block_count=${blockCount}`}`, {
         signal: AbortSignal.timeout(3000),
       });
       if (!res.ok) return null;

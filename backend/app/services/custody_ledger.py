@@ -9,7 +9,7 @@ from app.core.config import settings
 from threading import Lock
 from typing import List
 from app.crypto.merkle import MerkleTree
-from app.crypto.ed25519_signer import generate_ed25519_keypair, sign_manifest, export_public_key_hex
+from app.crypto.ed25519_signer import generate_ed25519_keypair, sign_manifest, export_public_key_hex, canonical_json
 from app.schemas.custody import CustodyRecordCreate, CustodyRecordRead, MerkleCheckpointRead
 
 
@@ -50,9 +50,9 @@ class CustodyLedgerService:
                 self.priv_key, _ = generate_ed25519_keypair()
                 db.execute("INSERT INTO signer VALUES (1, ?)", (self.priv_key.private_bytes_raw(),))
             self.pub_key = self.priv_key.public_key()
-            self.witness_id = f"FIPS140_3_HW_TOKEN_{export_public_key_hex(self.pub_key)[:8]}"
+            self.witness_id = f"SOFTWARE_ED25519_{export_public_key_hex(self.pub_key)[:8]}"
             self._load_chain(db)
-            if not self.chain:
+            if not self.chain and settings.SEED_DEMO_DATA:
                 self._initialize_genesis_chain()
                 db.executemany("INSERT INTO custody VALUES (?, ?)", [
                     (index, record.model_dump_json()) for index, record in enumerate(self.chain, 1)
@@ -72,6 +72,15 @@ class CustodyLedgerService:
             )
             if record.previous_block_hash != previous_hash or record.block_hash != expected:
                 raise ValueError(f"Custody ledger integrity failure at block {index}")
+            if record.signing_public_key:
+                if record.signing_public_key != export_public_key_hex(self.pub_key):
+                    raise ValueError(f"Unexpected custody signing key at block {index}")
+                manifest = {
+                    "record_number": record.record_number, "evidence_id": record.evidence_id,
+                    "block_hash": record.block_hash, "timestamp": record.timestamp,
+                }
+                self.pub_key.verify(bytes.fromhex(record.cryptographic_signature.removeprefix("SIG:ed25519:")),
+                                    canonical_json(manifest).encode("utf-8"))
             previous_hash = record.block_hash
 
     def _initialize_genesis_chain(self):
@@ -128,8 +137,9 @@ class CustodyLedgerService:
                 transferred_to=dst,
                 purpose=purpose,
                 location=loc,
-                cryptographic_signature=f"SIG:ed25519:{sig.signature_hex[:16]}...{sig.signature_hex[-6:]}",
-                witness_key=f"KEY:FIPS140-3:{self.witness_id}",
+                cryptographic_signature=f"SIG:ed25519:{sig.signature_hex}",
+                witness_key=self.witness_id,
+                signing_public_key=export_public_key_hex(self.pub_key),
                 integrity_verified=True,
                 previous_block_hash=prev_hash,
                 block_hash=block_hash,
@@ -179,8 +189,9 @@ class CustodyLedgerService:
             transferred_to=data.transferred_to,
             purpose=data.purpose,
             location=data.location,
-            cryptographic_signature=f"SIG:ed25519:{sig.signature_hex[:16]}...{sig.signature_hex[-6:]}",
-            witness_key=f"KEY:FIPS140-3:{self.witness_id}",
+            cryptographic_signature=f"SIG:ed25519:{sig.signature_hex}",
+            witness_key=self.witness_id,
+            signing_public_key=export_public_key_hex(self.pub_key),
             integrity_verified=True,
             previous_block_hash=prev_hash,
             block_hash=block_hash,

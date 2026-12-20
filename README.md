@@ -7,22 +7,26 @@
 
 ## Overview
 
-**ForenTrace** is an enterprise-grade digital forensics and cyber threat intelligence platform engineered for DFIR investigators, enterprise security operations centers, and federal incident response teams.
+ForenTrace is a digital evidence investigation and chain-of-custody project.
+The authenticated workspace supports uploaded evidence, live SHA-256/SHA-512
+verification, static forensic analysis, signed custody transfers, audit events,
+and Ethereum Sepolia checkpoint anchoring.
 
-Built to conform with **ISO/IEC 27037** electronic evidence handling standards, ForenTrace pairs **cryptographically verifiable evidence management** (streaming multi-algorithm bitstream hashing, Ed25519 digital witness signatures, Merkle audit checkpoints) with a **Three.js WebGL provenance topology matrix** and an information-dense cybersecurity workstation interface.
+The public portfolio demo presents a separate simulated DFIR command center with
+an interactive Three.js provenance graph, investigation views, sample custody
+records, and synthetic telemetry. Its hardware authentication and acquisition
+controls are demonstrations.
 
----
+## Working investigation capabilities
 
-## Key Workspaces & Capabilities
-
-- **Intelligence Command Center**: High-value operational indicator cards, live forensic worker job queues, Recharts telemetry, and central 3D evidence provenance matrix.
-- **Evidence Repository**: Multi-format artifact management (raw RAM dumps, EnCase `.E01` disk images, `.pcapng` network streams, and Windows `.evtx` logs) with 1-click hash copying (MD5, SHA-1, SHA-256, SSDEEP).
-- **Lineage & Provenance Graph**: Interactive node-link graph mapping adversarial execution vectors from initial exploit to lateral movement and exfiltration.
-- **Hex Memory & Packet Dissector**: Low-level 16-byte aligned register inspector with parallel ASCII translation, byte representation decoding, and YARA heuristic scan triggers.
-- **Chain of Custody & Legal Ledger**: Cryptographically linked custodial transfer blocks with Ed25519 witness key attestation and Merkle checkpoint verification.
-- **Workstation Access Terminal**: CAC / FIDO2 hardware token and investigator credential unlock terminal.
-
----
+- Password-based authentication with server-side sessions and protected API routes.
+- Bounded evidence ingestion, persistent metadata and original-byte storage.
+- File signature inspection, byte entropy, hexadecimal preview, printable strings,
+  classic PCAP packet summaries and structured CSV/JSONL log analysis.
+- SHA-256/SHA-512 verification before analysis and custody transfer.
+- Ed25519-signed hash-linked custody blocks, historical Merkle checkpoints and
+  public Ethereum Sepolia transaction verification.
+- Audit records and downloadable structured forensic reports.
 
 ## Technology Stack
 
@@ -36,7 +40,7 @@ Built to conform with **ISO/IEC 27037** electronic evidence handling standards, 
 
 ### Backend & Cryptographic Engine
 - **Framework**: Python 3.13, FastAPI, Pydantic v2
-- **Cryptography**: `cryptography` (Ed25519 signatures, RFC 3161 timestamps)
+- **Cryptography**: `cryptography` (Ed25519 signatures, SHA-256 and SHA-512)
 - **Streaming Multi-Hasher**: Memory-safe chunked SHA-256, SHA-512, and MD5
 - **Integrity Trees**: Merkle tree inclusion proofs with tamper detection
 - **Testing**: Pytest, Playwright (automated multi-view browser verification)
@@ -46,39 +50,69 @@ Built to conform with **ISO/IEC 27037** electronic evidence handling standards, 
 ## Quickstart
 
 ### Prerequisites
-- Node.js 18+ and npm
-- Python 3.11+ (for backend cryptographic engine)
+- Node.js 24 and npm
+- Python 3.13 (for backend cryptographic engine)
 
-### 1. Frontend Workstation Setup
-```bash
-# Install dependencies
-npm install
+Run the authenticated workspace using the steps below. To open the standalone
+portfolio demo locally, set `VITE_DEMO_MODE=true` before starting Vite.
 
-# Start Vite development server
-npm run dev
+## Authenticated investigation workspace
+
+The default frontend build requires a real investigator account. Passwords are
+verified with salted scrypt hashes, and the API uses expiring, revocable opaque
+sessions held in HttpOnly, SameSite cookies. Authentication failures are throttled.
+All evidence and custody API requests require a session. The workspace is a shared
+single-organization vault, with admin access to the full audit log and investigators
+seeing their own events.
+
+For local development, install backend dependencies and provision the first user:
+
+```powershell
+pip install -r backend/requirements-dev.txt
+$env:PYTHONPATH="backend"
+$env:SEED_DEMO_DATA="false"
+python -m app.create_user investigator --role admin
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
-Open [http://localhost:5173](http://localhost:5173) in your browser.
 
-### 2. Backend Cryptographic Engine Setup
-```bash
-# Navigate to backend and install requirements
-pip install fastapi uvicorn cryptography pytest pydantic-settings python-multipart
+In another terminal, run `npm ci` and `npm run dev`. The development proxy sends API
+requests to FastAPI. The account provisioning command prompts for a password.
 
-# Run automated cryptographic and API test suite
-$env:PYTHONPATH="backend"; python -m pytest backend/tests/ -v
+The live workspace imports collected files (25 MiB per file by default), stores the
+original bytes by generated ID, records SHA-256/SHA-512, runs integrity verification
+and static analysis, and exports JSON reports. Analysis includes file signatures,
+byte entropy, a hex preview, printable strings, JSONL/CSV event counts, and classic
+PCAP Ethernet/IPv4 summaries. It does not execute malware or perform hardware
+acquisition, RAM image parsing, or live network interception.
 
-# Start FastAPI server
-$env:PYTHONPATH="backend"; python -m uvicorn app.main:app --port 8000 --host 127.0.0.1
+Custody transfers bind the uploaded artifact hash to the authenticated investigator
+and append a signed hash-linked block. The blockchain panel anchors Merkle checkpoints
+to Ethereum Sepolia. The audit trail records ingest, verification, analysis and transfers.
+
+The public Vercel deployment is explicitly built with `VITE_DEMO_MODE=true` and
+uses synthetic data. The production container builds the authenticated workspace.
+
+### Deploy on a persistent host
+
+Requirements: Docker Engine with Compose, a DNS hostname pointing at the host,
+and access to TCP ports 80 and 443. Set `FORENTRACE_DOMAIN` in your deployment
+environment. From the repository root:
+
+```powershell
+$env:FORENTRACE_DOMAIN="forentrace.example.com"
+docker compose build
+docker compose run --rm app python -m app.create_user investigator --role admin
+docker compose up -d
 ```
-Interactive Swagger documentation is available at [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs).
 
----
-
-## Production Build
-
-```bash
-npm run build
-```
+Caddy terminates TLS, and the API is served under the same origin. The app service
+uses secure cookies, a non-root container, a read-only root filesystem and a
+persistent data volume. Keep the data volume private, back it up consistently with
+the app stopped, and restore it during recovery rehearsals. The volume contains
+evidence, custody records, authentication data and the software signing key.
+The application uses one server instance and SQLite, and should be deployed as a
+single-team workspace. A multi-tenant or regulated deployment needs a separate
+authorization design, protected key management and an independent security review.
 
 ## Ethereum custody checkpoints
 
@@ -101,7 +135,7 @@ The local backend persists custody records and its signing key in
 `backend/data/custody.sqlite3` (override with `CUSTODY_DATABASE`). Keep this
 private database and its backups secure. To use a separately hosted backend,
 set `VITE_FORENSIC_API_URL` at frontend build time and configure the backend's
-`CORS_ORIGINS` for the frontend origin. The default is the local API.
+`CORS_ORIGINS` for the frontend origin. The default is the same-origin API (the local Vite proxy forwards to FastAPI).
 
 Sepolia demonstrates external checkpoint anchoring. Real investigations require
 authenticated backend access, protected signing keys and an authorized wallet.
@@ -110,7 +144,7 @@ authenticated backend access, protected signing keys and an authorized wallet.
 
 The dashboard uses project-authored fixtures in `src/data/mockForensicsData.ts`,
 including cases, evidence metadata, custody events, provenance nodes and telemetry.
-The local API seeds a memory-image stand-in, a packet-capture stand-in, and a
+When demo seeding is enabled, the local API seeds a memory-image stand-in, a packet-capture stand-in, and a
 binary byte-pattern sample from byte literals in `backend/app/services/evidence_vault.py`.
 It also loads two project-authored synthetic datasets from `backend/data/datasets/`.
 

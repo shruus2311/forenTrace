@@ -17,7 +17,8 @@ class EvidenceVaultService:
         self.priv_key, self.pub_key = generate_ed25519_keypair()
         self.hsm_key_id = f"HSM_ED25519_{export_public_key_hex(self.pub_key)[:12]}"
         self.artifacts_db: Dict[str, EvidenceArtifactRead] = {}
-        self._initialize_vault_artifacts()
+        if settings.SEED_DEMO_DATA:
+            self._initialize_vault_artifacts()
 
     def _initialize_vault_artifacts(self):
         """Seeds demonstration files and signs manifests against the bundled source bytes."""

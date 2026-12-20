@@ -9,7 +9,7 @@ const demoCheckpoint: MerkleCheckpoint = {
   block_count: 3,
 };
 
-export function CustodyBlockchain({ recordCount }: { recordCount: number }) {
+export function CustodyBlockchain({ recordCount, allowSample = true }: { recordCount: number; allowSample?: boolean }) {
   const [live, setLive] = useState<MerkleCheckpoint | null>(null);
   const [loading, setLoading] = useState(true);
   const [sample, setSample] = useState(false);
@@ -24,11 +24,11 @@ export function CustodyBlockchain({ recordCount }: { recordCount: number }) {
     void forensicApi.getMerkleCheckpoint().then(result => {
       if (!active) return;
       setLive(result);
-      setSample(!result);
+      setSample(allowSample && !result);
       setLoading(false);
     });
     return () => { active = false; };
-  }, [recordCount]);
+  }, [recordCount, allowSample]);
 
   async function run(action: 'anchor' | 'verify') {
     setBusy(true);
@@ -70,8 +70,9 @@ export function CustodyBlockchain({ recordCount }: { recordCount: number }) {
         </p>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant={sample ? 'outline' : 'primary'} disabled={!live || busy || loading} onClick={() => { setSample(false); setMessage(''); }}>Live ledger</Button>
-          <Button size="sm" variant={sample ? 'primary' : 'outline'} disabled={busy || loading} onClick={() => { setSample(true); setMessage(''); }}>Sample ledger</Button>
+          {allowSample && <Button size="sm" variant={sample ? 'primary' : 'outline'} disabled={busy || loading} onClick={() => { setSample(true); setMessage(''); }}>Sample ledger</Button>}
         </div>
+        {!checkpoint && !loading && <p className="text-sm text-slate-500">No live checkpoint available. Record a custody transfer first.</p>}
         {checkpoint && !loading && (
           <div className="rounded-lg border border-slate-300 dark:border-slate-700 p-3 text-sm">
             <p className="font-semibold">{sample ? 'Sample checkpoint' : 'Live custody checkpoint'} · {checkpoint.block_count} records</p>

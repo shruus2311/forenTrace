@@ -1,0 +1,46 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    volumes:
+      - forentrace_data:/data
+    expose:
+      - "8000"
+    environment:
+      SECURE_COOKIES: "true"
+      FORWARDED_ALLOW_IPS: "*"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp
+    networks:
+      - private
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    environment:
+      FORENTRACE_DOMAIN: ${FORENTRACE_DOMAIN:?Set the DNS hostname}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - private
+      - public
+networks:
+  private:
+    internal: true
+  public:
+volumes:
+  forentrace_data:
+  caddy_data:
+  caddy_config:

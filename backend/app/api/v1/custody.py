@@ -1,5 +1,6 @@
 from typing import List
 from fastapi import APIRouter, HTTPException, status
+from app.core.config import settings
 from app.schemas.custody import CustodyRecordCreate, CustodyRecordRead, MerkleCheckpointRead
 from app.services.custody_ledger import custody_ledger_service
 
@@ -16,6 +17,8 @@ def append_custody_record(record_in: CustodyRecordCreate):
     Appends a new custody transfer record, digitally signed with Ed25519 and hash-linked
     to the preceding block.
     """
+    if not settings.SEED_DEMO_DATA:
+        raise HTTPException(403, "Use the authenticated evidence transfer workflow")
     return custody_ledger_service.append_record(record_in)
 
 @router.get("/merkle-checkpoint", response_model=MerkleCheckpointRead)

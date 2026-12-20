@@ -42,3 +42,5 @@ Thumbs.db
 .vercel
 
 backend/data/custody.sqlite3*
+backend/data/auth.sqlite3*
+backend/data/live/

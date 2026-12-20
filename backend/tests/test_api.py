@@ -1,11 +1,23 @@
 import shutil
+import pytest
+from app.auth import create_user
 
 from fastapi.testclient import TestClient
 from app.core.config import settings
 from app.main import app
 from app.services.evidence_vault import EvidenceVaultService
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-ForenTrace": "1"})
+
+@pytest.fixture(autouse=True)
+def authenticated_client(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "AUTH_DATABASE", tmp_path / "auth.sqlite3")
+    client.cookies.clear()
+    create_user("tester", "test-password-only", "admin")
+    assert client.post("/api/v1/auth/login", json={"username": "tester", "password": "test-password-only"}).status_code == 200
+    yield
+    client.cookies.clear()
+
 
 def test_health_endpoint():
     res = client.get("/health")
@@ -123,3 +135,76 @@ def test_historical_checkpoint_survives_restart(tmp_path):
     assert restarted.get_merkle_checkpoint().block_count == original.block_count + 1
     assert restarted.get_merkle_checkpoint(original.block_count).root_hash == original.root_hash
     assert restarted.witness_id == ledger.witness_id
+
+def test_live_investigation_auth_upload_analyze_and_transfer(tmp_path, monkeypatch):
+    import hashlib
+    from app.api.v1 import custody, investigation
+    from app.services.custody_ledger import CustodyLedgerService
+
+    monkeypatch.setattr(settings, "LIVE_EVIDENCE_DIR", tmp_path / "live")
+    monkeypatch.setattr(settings, "SEED_DEMO_DATA", False)
+    ledger = CustodyLedgerService(tmp_path / "live-custody.sqlite3")
+    monkeypatch.setattr(investigation, "custody_ledger_service", ledger)
+    monkeypatch.setattr(custody, "custody_ledger_service", ledger)
+    anonymous = TestClient(app)
+    assert anonymous.get("/api/v1/investigation/evidence").status_code == 401
+    assert anonymous.get("/api/v1/custody").status_code == 401
+    assert anonymous.post("/api/v1/auth/login", json={"username": "tester", "password": "bad"}).status_code == 403
+    assert client.post("/api/v1/auth/login", json={"username": "tester", "password": "bad"}).status_code == 401
+    assert client.get("/api/v1/custody/merkle-checkpoint").status_code == 404
+
+    content = b'{"event":"login","result":"denied"}\n{"event":"login","result":"success"}\n'
+    response = client.post("/api/v1/investigation/evidence",
+                           params={"name": "auth.jsonl", "case_id": "case-test"},
+                           headers={"Content-Type": "application/octet-stream"}, content=content)
+    assert response.status_code == 201
+    item = response.json()
+    assert item["sha256"] == hashlib.sha256(content).hexdigest()
+    assert item["uploaded_by"] == "tester"
+    assert client.get("/api/v1/investigation/evidence").json()[0]["id"] == item["id"]
+    url = f"/api/v1/investigation/evidence/{item['id']}"
+    analysis = client.post(url + "/analyze").json()
+    assert analysis["verified"] is True
+    assert dict(analysis["log_summary"]["outcomes"]) == {"denied": 1, "success": 1}
+    transfer = client.post(url + "/transfer", json={"recipient": "vault", "purpose": "Review", "location": "lab"})
+    assert transfer.status_code == 201
+    assert transfer.json()["transferred_from"] == "tester"
+    assert item["sha256"] in transfer.json()["purpose"]
+    assert client.get("/api/v1/custody/merkle-checkpoint").json()["block_count"] == 1
+    assert client.get("/api/v1/investigation/audit").json()[0]["action"] == "TRANSFER"
+
+    (settings.LIVE_EVIDENCE_DIR / f"{item['id']}.bin").write_bytes(b"tampered")
+    assert client.post(url + "/verify").json()["verified"] is False
+    assert client.post(url + "/analyze").status_code == 409
+    assert client.post(url + "/transfer", json={"recipient": "vault", "purpose": "Review", "location": "lab"}).status_code == 409
+    assert client.post("/api/v1/auth/logout").status_code == 200
+    assert client.get("/api/v1/investigation/evidence").status_code == 401
+
+def test_session_cookie_and_request_protection(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "AUTH_DATABASE", tmp_path / "secure-auth.sqlite3")
+    monkeypatch.setattr(settings, "SECURE_COOKIES", True)
+    create_user("securetester", "test-password-only")
+    secure = TestClient(app, base_url="https://testserver", headers={"X-ForenTrace": "1"})
+    response = secure.post("/api/v1/auth/login", json={"username": "securetester", "password": "test-password-only"})
+    assert response.status_code == 200
+    cookie = response.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "secure" in cookie and "samesite=strict" in cookie
+    assert secure.get("/api/v1/auth/me").json()["username"] == "securetester"
+    assert secure.post("/api/v1/auth/logout", headers={"X-ForenTrace": ""}).status_code == 403
+    assert secure.post("/api/v1/auth/logout").status_code == 200
+    assert secure.get("/api/v1/auth/me").status_code == 401
+
+
+def test_classic_pcap_analysis_uses_actual_packet_bytes():
+    import struct
+    from app.api.v1.investigation import analyze_bytes
+
+    header = b"\xd4\xc3\xb2\xa1" + struct.pack("<HHIIII", 2, 4, 0, 0, 65535, 1)
+    frame = bytes.fromhex("0000000000000000000000000800") + bytes.fromhex(
+        "450000140000000040060000c0000201c6336402"
+    )
+    packet = struct.pack("<IIII", 1, 0, len(frame), len(frame)) + frame
+    summary = analyze_bytes(header + packet, "test.pcap")["packet_summary"]
+    assert summary["packets"] == 1
+    assert summary["protocols"] == {"TCP": 1}
+    assert dict(summary["top_ipv4_endpoints"]) == {"192.0.2.1": 1, "198.51.100.2": 1}

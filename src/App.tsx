@@ -21,6 +21,7 @@ import { AuditTrailView } from './views/AuditTrailView';
 import { UserManagementView } from './views/UserManagementView';
 import { SystemSettingsView } from './views/SystemSettingsView';
 import { LoginView } from './views/LoginView';
+import { LiveWorkstation } from './views/LiveWorkstation';
 
 import { CASES } from './data/mockForensicsData';
 
@@ -44,6 +45,7 @@ export const AppContent = () => {
 
   return (
     <ToastProvider>
+      <div className="fixed bottom-3 right-3 rounded border border-amber-500 bg-[#201b11] text-amber-300 px-3 py-1.5 font-mono text-xs z-50">PORTFOLIO DEMO · SYNTHETIC DATA</div>
       <div className="flex h-screen w-screen overflow-hidden bg-[#F5F6F8] dark:bg-[#111318] text-[#202631] dark:text-[#E7EAF0] font-sans transition-colors duration-200">
         {/* Workstation Sidebar */}
         <Sidebar
@@ -122,7 +124,7 @@ export const AppContent = () => {
 export const App = () => {
   return (
     <ThemeProvider defaultTheme="dark">
-      <AppContent />
+      {import.meta.env.VITE_DEMO_MODE === 'true' ? <AppContent /> : <LiveWorkstation />}
     </ThemeProvider>
   );
 };

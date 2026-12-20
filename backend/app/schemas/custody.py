@@ -22,6 +22,7 @@ class CustodyRecordRead(BaseModel):
     location: str
     cryptographic_signature: str
     witness_key: str
+    signing_public_key: str | None = None
     integrity_verified: bool
     previous_block_hash: str
     block_hash: str

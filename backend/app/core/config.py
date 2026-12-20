@@ -14,6 +14,15 @@ class Settings(BaseSettings):
     ANALYSIS_ARTIFACTS_DIR: Path = DATA_DIR / "artifacts"
     CUSTODY_DATABASE: Path = DATA_DIR / "custody.sqlite3"
     
+    AUTH_DATABASE: Path = DATA_DIR / "auth.sqlite3"
+    LIVE_EVIDENCE_DIR: Path = DATA_DIR / "live"
+    SECURE_COOKIES: bool = False
+    SEED_DEMO_DATA: bool = True
+    SESSION_SECONDS: int = 8 * 60 * 60
+    MAX_EVIDENCE_BYTES: int = 25 * 1024 * 1024
+    MAX_VAULT_BYTES: int = 1024 * 1024 * 1024
+    FRONTEND_DIR: Path | None = None
+
     # CORS Origins
     CORS_ORIGINS: list[str] = [
         "http://localhost:5173",
