@@ -40,3 +40,5 @@ lerna-debug.log*
 Thumbs.db
 
 .vercel
+
+backend/data/custody.sqlite3*

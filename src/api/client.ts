@@ -4,7 +4,7 @@ import type { EvidenceArtifact } from '../types/forensics';
 // ForenTrace Live Enterprise API Client
 // Connects React Frontend Workstation to FastAPI Backend Engine
 
-const API_BASE = 'http://127.0.0.1:8000';
+const API_BASE = import.meta.env.VITE_FORENSIC_API_URL || 'http://127.0.0.1:8000';
 
 export interface BackendHealthResponse {
   status: string;
@@ -130,9 +130,9 @@ export const forensicApi = {
     }
   },
 
-  async getMerkleCheckpoint(): Promise<MerkleCheckpoint | null> {
+  async getMerkleCheckpoint(blockCount?: number): Promise<MerkleCheckpoint | null> {
     try {
-      const res = await fetch(`${API_BASE}/api/v1/custody/merkle-checkpoint`, {
+      const res = await fetch(`${API_BASE}/api/v1/custody/merkle-checkpoint${blockCount === undefined ? '' : `?block_count=${blockCount}`}`, {
         signal: AbortSignal.timeout(3000),
       });
       if (!res.ok) return null;

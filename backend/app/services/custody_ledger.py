@@ -1,6 +1,11 @@
 import time
 import hashlib
 import json
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from app.core.config import settings
 from threading import Lock
 from typing import List
 from app.crypto.merkle import MerkleTree
@@ -29,12 +34,45 @@ class CustodyLedgerService:
     Immutable Hash-Linked Chain-of-Custody Service.
     Enforces ISO/IEC 27037 compliance with Merkle checkpointing and Ed25519 witness signatures.
     """
-    def __init__(self):
-        self.priv_key, self.pub_key = generate_ed25519_keypair()
-        self.witness_id = f"FIPS140_3_HW_TOKEN_{export_public_key_hex(self.pub_key)[:8]}"
-        self.chain: List[CustodyRecordRead] = []
+    def __init__(self, database_path: Path | None = None):
+        self.database_path = database_path or settings.CUSTODY_DATABASE
+        self.database_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = Lock()
-        self._initialize_genesis_chain()
+        self.chain: List[CustodyRecordRead] = []
+        with closing(sqlite3.connect(self.database_path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("CREATE TABLE IF NOT EXISTS signer (id INTEGER PRIMARY KEY CHECK(id = 1), key BLOB NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS custody (position INTEGER PRIMARY KEY, record TEXT NOT NULL)")
+            key = db.execute("SELECT key FROM signer WHERE id = 1").fetchone()
+            if key:
+                self.priv_key = Ed25519PrivateKey.from_private_bytes(key[0])
+            else:
+                self.priv_key, _ = generate_ed25519_keypair()
+                db.execute("INSERT INTO signer VALUES (1, ?)", (self.priv_key.private_bytes_raw(),))
+            self.pub_key = self.priv_key.public_key()
+            self.witness_id = f"FIPS140_3_HW_TOKEN_{export_public_key_hex(self.pub_key)[:8]}"
+            self._load_chain(db)
+            if not self.chain:
+                self._initialize_genesis_chain()
+                db.executemany("INSERT INTO custody VALUES (?, ?)", [
+                    (index, record.model_dump_json()) for index, record in enumerate(self.chain, 1)
+                ])
+
+    def _load_chain(self, db):
+        self.chain = [
+            CustodyRecordRead.model_validate_json(row[0])
+            for row in db.execute("SELECT record FROM custody ORDER BY position")
+        ]
+        previous_hash = "0" * 64
+        for index, record in enumerate(self.chain, 1):
+            expected = hash_custody_block(
+                index, record.timestamp, previous_hash, record.evidence_id,
+                record.evidence_name, record.transferred_from, record.transferred_to,
+                record.purpose, record.location,
+            )
+            if record.previous_block_hash != previous_hash or record.block_hash != expected:
+                raise ValueError(f"Custody ledger integrity failure at block {index}")
+            previous_hash = record.block_hash
 
     def _initialize_genesis_chain(self):
         records = [
@@ -100,13 +138,18 @@ class CustodyLedgerService:
             prev_hash = block_hash
 
     def list_records(self) -> List[CustodyRecordRead]:
-        with self._lock:
+        with self._lock, closing(sqlite3.connect(self.database_path)) as db:
+            self._load_chain(db)
             return list(reversed(self.chain))
 
     def append_record(self, data: CustodyRecordCreate) -> CustodyRecordRead:
         """Appends a new custody block, cryptographically linked to the previous block hash."""
-        with self._lock:
-            return self._append_record(data)
+        with self._lock, closing(sqlite3.connect(self.database_path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            self._load_chain(db)
+            record = self._append_record(data)
+            db.execute("INSERT INTO custody VALUES (?, ?)", (len(self.chain), record.model_dump_json()))
+            return record
 
     def _append_record(self, data: CustodyRecordCreate) -> CustodyRecordRead:
         prev_hash = self.chain[-1].block_hash if self.chain else "0" * 64
@@ -146,9 +189,13 @@ class CustodyLedgerService:
         self.chain.append(rec)
         return rec
 
-    def get_merkle_checkpoint(self) -> MerkleCheckpointRead:
-        with self._lock:
-            hashes = [record.block_hash for record in self.chain]
+    def get_merkle_checkpoint(self, block_count: int | None = None) -> MerkleCheckpointRead:
+        with self._lock, closing(sqlite3.connect(self.database_path)) as db:
+            self._load_chain(db)
+            count = len(self.chain) if block_count is None else block_count
+            if count < 1 or count > len(self.chain):
+                raise IndexError("Requested checkpoint is outside the custody ledger")
+            hashes = [record.block_hash for record in self.chain[:count]]
         return MerkleCheckpointRead(
             checkpoint_id=f"CHK-{int(time.time())}",
             root_hash=MerkleTree(hashes).root or ("0" * 64),

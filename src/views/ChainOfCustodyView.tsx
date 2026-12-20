@@ -143,7 +143,7 @@ export const ChainOfCustodyView: React.FC = () => {
         </div>
       </div>
 
-      <CustodyBlockchain />
+      <CustodyBlockchain recordCount={records.length} />
       <p className="text-sm text-slate-500 dark:text-slate-400">
         {isLoading ? 'Loading custody records…' : isDemo ? 'Showing sample custody records.' : 'Showing live backend custody records.'}
       </p>

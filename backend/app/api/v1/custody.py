@@ -19,6 +19,9 @@ def append_custody_record(record_in: CustodyRecordCreate):
     return custody_ledger_service.append_record(record_in)
 
 @router.get("/merkle-checkpoint", response_model=MerkleCheckpointRead)
-def get_merkle_checkpoint():
+def get_merkle_checkpoint(block_count: int | None = None):
     """Retrieves current Merkle tree root hash for ISO/IEC 27037 audit verification."""
-    return custody_ledger_service.get_merkle_checkpoint()
+    try:
+        return custody_ledger_service.get_merkle_checkpoint(block_count)
+    except IndexError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc

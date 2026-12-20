@@ -82,19 +82,29 @@ npm run build
 
 ## Ethereum custody checkpoints
 
-With the local API and frontend running, open **Chain of Custody → Blockchain checkpoint**.
-Connect a browser Ethereum wallet funded with Sepolia test ETH and select Sepolia. Click
-**Anchor current checkpoint** and approve the zero-value transaction back to your own wallet.
-Save the transaction hash. After mining, paste the hash into the same panel and click
-**Verify transaction**. The panel checks the receipt and compares the transaction payload
-with the live custody checkpoint.
+Open **Chain of Custody → Blockchain checkpoint**. The panel displays the ledger's
+SHA-256 Merkle root and record count. With the FastAPI backend running, select
+Live ledger. The hosted frontend also offers a Sample ledger containing the three
+deterministic synthetic genesis records.
 
-The public transaction records your wallet address, the custody Merkle root and the record
-count. Evidence bytes and custody details stay off-chain. Verification covers the current
-checkpoint. A new custody record changes the checkpoint, and restarting the backend resets
-the in-memory ledger to its seeded records. Preserve an independent copy of any custody
-snapshot needed later. The transaction identifies the sending wallet, while the local
-application manages custody record signatures.
+Connect a browser Ethereum wallet on Sepolia with test ETH for gas. Choose
+**Anchor checkpoint** and approve the zero-value transaction to your own wallet.
+Save the transaction hash. After mining, paste it into the panel and choose
+**Verify transaction** or open it in Sepolia Etherscan.
+
+The transaction contains the custody root and record count. Evidence bytes and
+custody details stay off-chain. Verification checks the mined transaction receipt
+and compares the payload with the corresponding historical ledger prefix, so
+later custody transfers do not invalidate an earlier checkpoint.
+
+The local backend persists custody records and its signing key in
+`backend/data/custody.sqlite3` (override with `CUSTODY_DATABASE`). Keep this
+private database and its backups secure. To use a separately hosted backend,
+set `VITE_FORENSIC_API_URL` at frontend build time and configure the backend's
+`CORS_ORIGINS` for the frontend origin. The default is the local API.
+
+Sepolia demonstrates external checkpoint anchoring. Real investigations require
+authenticated backend access, protected signing keys and an authorized wallet.
 
 ## Demo data
 

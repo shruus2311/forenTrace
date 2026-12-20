@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     DATA_DIR: Path = BASE_DIR / "data"
     EVIDENCE_VAULT_DIR: Path = DATA_DIR / "vault"
     ANALYSIS_ARTIFACTS_DIR: Path = DATA_DIR / "artifacts"
+    CUSTODY_DATABASE: Path = DATA_DIR / "custody.sqlite3"
     
     # CORS Origins
     CORS_ORIGINS: list[str] = [

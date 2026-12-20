@@ -37,7 +37,11 @@ def test_evidence_api_list_and_verify():
     assert v_data["byte_count"] > 0
     assert v_data["throughput_mb_s"] > 0
 
-def test_custody_api_list_append_and_merkle():
+def test_custody_api_list_append_and_merkle(tmp_path, monkeypatch):
+    from app.api.v1 import custody
+    from app.services.custody_ledger import CustodyLedgerService
+
+    monkeypatch.setattr(custody, "custody_ledger_service", CustodyLedgerService(tmp_path / "api-test.sqlite3"))
     # 1. List custody records
     res = client.get("/api/v1/custody")
     assert res.status_code == 200
@@ -100,3 +104,22 @@ def test_vault_restart_preserves_expected_dataset_hash(tmp_path, monkeypatch):
     assert altered.integrity_status == "FAILED_VERIFICATION"
     assert altered.hashes.sha256 == artifact.hashes.sha256
     assert restarted.verify_artifact(artifact.id).is_valid is False
+
+def test_historical_checkpoint_survives_restart(tmp_path):
+    from app.schemas.custody import CustodyRecordCreate
+    from app.services.custody_ledger import CustodyLedgerService
+
+    path = tmp_path / "ledger.sqlite3"
+    ledger = CustodyLedgerService(path)
+    original = ledger.get_merkle_checkpoint()
+    assert original.root_hash == "447a796c90a1b31678b9c0ccb6a79ccee0d48c0ee85e05992bf5a4ae3ce0826e"
+    appended = ledger.append_record(CustodyRecordCreate(
+        evidence_id="EVD-9801", evidence_name="test.raw",
+        transferred_from="Lab", transferred_to="Vault", purpose="Test transfer",
+        location="Test facility", witness_key="test",
+    ))
+    restarted = CustodyLedgerService(path)
+    assert restarted.list_records()[0] == appended
+    assert restarted.get_merkle_checkpoint().block_count == original.block_count + 1
+    assert restarted.get_merkle_checkpoint(original.block_count).root_hash == original.root_hash
+    assert restarted.witness_id == ledger.witness_id
