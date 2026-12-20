@@ -1,7 +1,7 @@
 FROM node:24-bookworm-slim AS frontend
 WORKDIR /build
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund --fetch-retries=1 --fetch-timeout=30000
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --maxsockets=10 --fetch-retries=2 --fetch-timeout=120000
 COPY index.html vite.config.ts tsconfig.json tailwind.config.js postcss.config.js ./
 COPY src ./src
 COPY public ./public
