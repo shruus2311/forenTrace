@@ -156,13 +156,13 @@ export const ChainOfCustodyView: React.FC = () => {
           </div>
           <div>
             <div className="font-sans font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
-              <span>CONTINUOUS INTEGRITY VERIFICATION ACTIVE</span>
+              <span>{isDemo ? 'SAMPLE CUSTODY LEDGER' : 'LIVE CUSTODY LEDGER'}</span>
               <span className="px-2 py-0.5 rounded-md bg-[#EAF5F0] dark:bg-[#142820] text-[#337D5C] dark:text-[#4D9B78] font-mono text-[10px] border border-[#337D5C]/30 dark:border-[#4D9B78]/30 font-semibold">
-                ZERO COLLISION
+                {isDemo ? 'DEMO' : 'HASH-LINKED'}
               </span>
             </div>
             <p className="text-xs font-mono text-slate-500 dark:text-[#9AA4B2] mt-0.5">
-              All bitstream duplicates match primary master hardware write-blocker signatures.
+              {isDemo ? 'Synthetic records for illustrating the custody workflow.' : 'Custody records are linked by SHA-256 block hashes.'}
             </p>
           </div>
         </div>
@@ -170,7 +170,7 @@ export const ChainOfCustodyView: React.FC = () => {
         <div className="flex items-center gap-6 text-xs font-mono text-slate-700 dark:text-slate-300">
           <div>
             <span className="text-slate-400 dark:text-slate-500 text-[10px] block">TOTAL BLOCKS:</span>
-            <span className="font-bold text-slate-900 dark:text-white text-sm">{records.length} VERIFIED</span>
+            <span className="font-bold text-slate-900 dark:text-white text-sm">{records.length} {isDemo ? 'SAMPLE' : 'RECORDS'}</span>
           </div>
           <div>
             <span className="text-slate-400 dark:text-slate-500 text-[10px] block">STANDARD:</span>
@@ -198,7 +198,7 @@ export const ChainOfCustodyView: React.FC = () => {
 
               <div className="flex items-center gap-2 text-[#337D5C] dark:text-[#4D9B78] text-[11px]">
                 <CheckCircle2 className="w-3.5 h-3.5" />
-                <span className="font-semibold">INTEGRITY VERIFIED</span>
+                <span className="font-semibold">{isDemo ? 'SAMPLE RECORD' : rec.integrityVerified ? 'INTEGRITY VERIFIED' : 'VERIFICATION FAILED'}</span>
                 <span className="text-slate-400 dark:text-slate-500">({rec.timestamp})</span>
               </div>
             </div>
